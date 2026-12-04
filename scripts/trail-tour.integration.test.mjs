@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { guideHarness } from './guide-harness.mjs';
+import { guidedStories } from '../lib/world/guided-story.mjs';
+
+test('all three actual guided hooks stop at their first section, frame the photo and sign together, and keep looking separate from travel', () => {
+  for (const route of ['trail', 'work', 'about']) {
+    const h = guideHarness(route);
+    h.api.start(route);
+    h.tick();
+    assert.equal(h.states[0].phase, 'viewing');
+    assert.equal(h.world.current.presentation.kind, 'tour');
+    assert.equal(h.world.current.presentation.category, 'photo');
+    assert.equal(h.goal.current, null);
+    assert.equal(h.world.current.autowalk, false);
+    const heading = h.world.current.heading;
+    h.world.current.lookYaw = 0.8;
+    h.world.current.lookDragging = true;
+    h.tick(500);
+    assert.equal(h.states[0].shot, 0);
+    assert.equal(h.world.current.heading, heading);
+    assert.equal(h.world.current.freeRoam, false);
+    h.dispose();
+  }
+});
+test('the actual hook waits for scene readiness and moves automatically from the combined display into the next section', () => {
+  const h = guideHarness('about');
+  h.world.current.sceneReady = false;
+  h.api.start('about');
+  h.tick(2000);
+  assert.equal(h.world.current.presentation, null);
+  h.world.current.sceneReady = true;
+  h.tick();
+  assert.equal(h.states[0].phase, 'viewing');
+  h.tick(1800);
+  assert(h.states[0].index >= 1);
+  h.tick(1800);
+  assert(h.states[0].index >= 1);
+  assert(h.goal.current && typeof h.goal.current === 'object');
+  assert.equal(h.world.current.freeRoam, false);
+  h.dispose();
+});
+test('focus loss pauses without throwing away the guided view, and play rejoins without changing sections', () => {
+  const h = guideHarness();
+  h.api.start('about');
+  h.tick();
+  const p = h.world.current.presentation;
+  h.window.dispatchEvent(new Event('blur'));
+  assert.equal(h.states[0].status, 'paused');
+  assert.equal(h.world.current.presentation, p);
+  h.tick(1000);
+  assert.equal(h.states[0].shot, 0);
+  h.api.resume();
+  assert.equal(h.states[0].phase, 'viewing');
+  assert.equal(h.world.current.presentation, p);
+  h.document.hidden = true;
+  h.document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(h.states[0].status, 'paused');
+  h.dispose();
+});
+test('the same arrows skip travel, advance a story beat, and move to the next section without steering', () => {
+  const h = guideHarness();
+  h.api.start('about');
+  h.api.next();
+  h.tick();
+  assert.equal(h.states[0].index, 0);
+  assert.equal(h.states[0].shot, 0);
+  h.api.next();
+  h.tick();
+  assert.equal(h.states[0].shot, 1);
+  h.api.next();
+  h.tick();
+  assert.equal(h.states[0].index, 1);
+  assert.equal(h.states[0].shot, 0);
+  assert.equal(h.world.current.playerX, 18);
+  assert.equal(h.world.current.freeRoam, false);
+  h.api.previous();
+  h.tick();
+  assert.equal(h.states[0].index, 0);
+  h.dispose();
+});
+test('speed is shared by travel and dwell; manual exploration requires an explicit opt-in', () => {
+  const h = guideHarness();
+  h.api.start('about');
+  h.api.toggleRate();
+  assert.equal(h.states[0].rate, 2);
+  assert.equal(h.world.current.guideRate, 2);
+  h.api.pause(true);
+  assert.equal(h.world.current.freeRoam, true);
+  assert.equal(h.world.current.presentation, null);
+  h.api.resume();
+  assert.equal(h.world.current.freeRoam, false);
+  h.dispose();
+});
+
+test('a skip stays at its display while the selected photograph loads, then starts the glance', () => {
+  const h = guideHarness('trail');
+  h.world.current.guideMediaReady = '';
+  h.api.start('trail');
+  h.api.next();
+  h.tick(40);
+  assert.equal(h.world.current.presentation, null);
+  assert.equal(h.goal.current, null);
+  h.world.current.guideMediaReady = guidedStories.trail[0].shots[0].key;
+  h.tick();
+  assert.equal(h.states[0].phase, 'viewing');
+  assert.equal(h.world.current.presentation.key, h.world.current.guideMediaReady);
+  h.dispose();
+});
+
+test('free roam owns movement until an explicit guide action, including late media readiness and focus changes', () => {
+  const h = guideHarness('about');
+  h.api.start('about');
+  h.tick(2);
+  h.api.pause(true);
+  const position = { x: h.world.current.position.x + 9, z: h.world.current.position.z + 4 };
+  h.world.current.position = position;
+  h.world.current.guideMediaReady = 'late-image';
+  h.tick(1000);
+  h.window.dispatchEvent(new Event('blur'));
+  h.api.toggleRate();
+  h.tick(100);
+  assert.equal(h.world.current.freeRoam, true);
+  assert.equal(h.world.current.autowalk, false);
+  assert.equal(h.goal.current, null);
+  assert.equal(h.world.current.presentation, null);
+  assert.deepEqual(h.world.current.position, position);
+  h.api.media(1);
+  h.tick(30);
+  assert.equal(h.world.current.freeRoam, true);
+  assert.equal(h.goal.current, null);
+  assert.equal(h.world.current.presentation, null);
+  h.api.resume();
+  assert.equal(h.world.current.freeRoam, false);
+  assert(h.goal.current);
+  assert.equal(h.states[0].phase, 'walking');
+  h.dispose();
+});
+test('entering free roam at the trailhead does not require or reactivate a tour', () => {
+  const h = guideHarness('trail');
+  h.api.pause(true);
+  h.tick(120);
+  assert.equal(h.world.current.freeRoam, true);
+  assert.equal(h.world.current.autowalk, false);
+  assert.equal(h.goal.current, null);
+  h.dispose();
+});

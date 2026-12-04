@@ -1,0 +1,21 @@
+{
+  "source": "/Users/loganmacair/Downloads/Tiger1EFullNoTubing.stl",
+  "sourceTriangles": 88538,
+  "scale": 0.048,
+  "forward": "-Z",
+  "up": "Y",
+  "bounds": {
+    "min": [
+      -1.625417947769165,
+      0,
+      -4.800000190734863
+    ],
+    "max": [
+      1.625417947769165,
+      2.61965012550354,
+      2.9052984714508057
+    ]
+  },
+  "bytes": 1519476,
+  "material": "Locally authored olive steel with dark running gear; original STL geometry retained; no historical insignia added."
+}

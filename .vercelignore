@@ -4,3 +4,5 @@ node_modules
 .next-build
 .env*
 *.tsbuildinfo
+tests/
+scripts/

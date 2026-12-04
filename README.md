@@ -9,3 +9,5 @@ Teddy Banker’s portfolio and interactive desert world.
 Next.js / React / Three.js. Runtime assets are local; no environment variables are required.
 
 The deployment source excludes native modeling projects, private likeness references and development review routes. The character remains an approximate artistic likeness.
+
+Run `npm test` for the 79 navigation, media, world-layout and startup checks. Test fixtures are derived GLB validation baselines; they are excluded from deployment.
