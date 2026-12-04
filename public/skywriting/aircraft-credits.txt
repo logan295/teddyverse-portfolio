@@ -1,0 +1,2 @@
+Cessna 172 model: The Flight Playbook, adapted from FlightGear c172p team and original contributors, GPL-2.0. https://theflightplaybook.com/credits/
+Aircraft not bundled: retrieved at launch or selected locally.
