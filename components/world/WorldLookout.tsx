@@ -5,6 +5,7 @@ import { useGLTF } from '@react-three/drei/core/Gltf.js';
 import { useTexture } from '@react-three/drei/core/Texture.js';
 import { aboutPoint, lookoutPoint, LOOKOUT_DISTANCE } from '@/lib/world/navigation.mjs';
 import { groundHeight } from '@/lib/world/terrain.mjs';
+import { useWorldQuality } from './WorldQuality';
 import { FieldPrint } from './StoryTrail';
 import { timberTexture } from './TrailheadSign';
 
@@ -31,6 +32,7 @@ export function WorldLookout({
   onExplore: () => void;
   onDiscovery: () => void;
 }) {
+  const quality = useWorldQuality();
   const p = lookoutPoint(),
     start = aboutPoint(LOOKOUT_DISTANCE),
     yaw = Math.atan2(start.x - p.x, start.z - p.z),
@@ -50,8 +52,8 @@ export function WorldLookout({
       p.z - Math.sin(yaw) * x + Math.cos(yaw) * z,
     );
   const maps = useTexture([
-    '/world/rocky-trail-v2-color.webp',
-    '/world/rocky-trail-v2-normal.webp',
+    '/world/rocky-trail-v2-color' + (quality.mobile ? '-mobile' : '') + '.webp',
+    '/world/rocky-trail-v2-normal' + (quality.mobile ? '-mobile' : '') + '.webp',
   ]);
   const gravel = useMemo(
     () =>

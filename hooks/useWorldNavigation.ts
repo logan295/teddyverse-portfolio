@@ -27,7 +27,14 @@ export function useWorldNavigation(
   onManual?: () => void,
 ) {
   const movement = useRef(createMovement()),
-    live = useRef({ mode, paused, reduced, gesture, onCancelGesture, onManual });
+    live = useRef({
+      mode,
+      paused,
+      reduced,
+      gesture,
+      onCancelGesture,
+      onManual,
+    });
   live.current = { mode, paused, reduced, gesture, onCancelGesture, onManual };
   useEffect(() => {
     const x = createMovement(),
@@ -46,7 +53,25 @@ export function useWorldNavigation(
       element: Element;
       inspect: boolean;
       cancelled?: boolean;
+      type?: string;
     } | null = null;
+    const touches = new Map<number, { x: number; y: number; element: Element }>();
+    let pinch: { distance: number; x: number; y: number } | null = null;
+    const touchPair = () => {
+      const [a, b] = [...touches.values()];
+      return a && b
+        ? {
+            distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+            x: (a.x + b.x) / 2,
+            y: (a.y + b.y) / 2,
+          }
+        : null;
+    };
+    const release = (element: Element, id: number) => {
+      try {
+        if (element.hasPointerCapture(id)) element.releasePointerCapture(id);
+      } catch {}
+    };
     const movementKeys = [
       'KeyW',
       'KeyA',
@@ -82,14 +107,14 @@ export function useWorldNavigation(
     };
     const up = (e: KeyboardEvent) => keys.delete(e.code);
     const endDrag = () => {
-      const old = drag;
+      const old = drag,
+        held = [...touches.entries()];
       drag = null;
+      touches.clear();
+      pinch = null;
       world.current.lookDragging = false;
-      if (old) {
-        try {
-          if (old.element.hasPointerCapture(old.id)) old.element.releasePointerCapture(old.id);
-        } catch {}
-      }
+      for (const [id, point] of held) release(point.element, id);
+      if (old && !held.some(([id]) => id === old.id)) release(old.element, old.id);
     };
     const reset = (clearGoal = false) => {
       keys.clear();
@@ -104,23 +129,89 @@ export function useWorldNavigation(
         if (document.hidden) reset(true);
       };
     const pointerDown = (e: PointerEvent) => {
+      const target = e.target as Element;
       if (
         live.current.paused ||
-        drag ||
         e.button !== 0 ||
-        (e.target as Element).closest('[data-controls],button,a,dialog')
+        target.closest('[data-controls],button,a,dialog') ||
+        !target.closest('.world-canvas')
       )
         return;
+      const touch = e.pointerType === 'touch';
+      if (touch) {
+        if (touches.size >= 2) return;
+        touches.set(e.pointerId, {
+          x: e.clientX,
+          y: e.clientY,
+          element: target,
+        });
+        if (touches.size === 2) {
+          pinch = touchPair();
+          dragged = 100; // A two-finger gesture must never activate an artwork tap.
+          e.preventDefault();
+          try {
+            target.setPointerCapture(e.pointerId);
+          } catch {}
+          return;
+        }
+      } else if (drag) return;
       const inspect = world.current.presentation?.kind === 'inspect';
-
       dragged = 0;
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, element: e.target as Element, inspect };
+      drag = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        element: target,
+        inspect,
+        type: e.pointerType,
+      };
       try {
-        drag.element.setPointerCapture(e.pointerId);
+        target.setPointerCapture(e.pointerId);
       } catch {}
     };
     const pointerMove = (e: PointerEvent) => {
+      const touch = touches.get(e.pointerId);
+      if (touch) {
+        touch.x = e.clientX;
+        touch.y = e.clientY;
+        if (touches.size === 2) {
+          e.preventDefault();
+          const pair = touchPair()!;
+          if (pinch) {
+            const ratio = pair.distance / pinch.distance;
+            const state = world.current;
+            if (state.presentation?.kind === 'inspect') {
+              const p = state.presentation;
+              p.zoom = Math.max(1, Math.min(3.5, p.zoom * ratio));
+              p.panX = Math.max(
+                -p.frame.width * 0.42,
+                Math.min(
+                  p.frame.width * 0.42,
+                  p.panX - ((((pair.x - pinch.x) / innerWidth) * p.frame.width) / p.zoom) * 1.8,
+                ),
+              );
+              p.panY = Math.max(
+                -p.frame.height * 0.42,
+                Math.min(
+                  p.frame.height * 0.42,
+                  p.panY + ((((pair.y - pinch.y) / innerHeight) * p.frame.height) / p.zoom) * 1.8,
+                ),
+              );
+            } else {
+              if (live.current.mode === 'landing' && !drag?.cancelled) {
+                live.current.onManual?.();
+                resetVersion = state.navigationReset;
+                if (drag) drag.cancelled = true;
+              }
+              state.cameraDistance = Math.max(4.2, Math.min(9, state.cameraDistance / ratio));
+            }
+          }
+          pinch = pair;
+          return;
+        }
+      }
       if (!drag || drag.id !== e.pointerId) return;
+      if (e.pointerType === 'touch') e.preventDefault();
       const dx = e.clientX - drag.x,
         dy = e.clientY - drag.y;
       dragged += Math.abs(dx) + Math.abs(dy);
@@ -167,17 +258,45 @@ export function useWorldNavigation(
         );
       } else {
         manualLookUntil = performance.now() + 1400;
-        world.current.cameraYaw -= dx * 0.0034;
+        const sensitivity =
+          drag.type === 'touch'
+            ? Math.PI / Math.max(320, Math.min(innerWidth, innerHeight))
+            : 0.0034;
+        world.current.cameraYaw -= dx * sensitivity;
         world.current.cameraPitch = Math.max(
           -0.2,
-          Math.min(0.75, world.current.cameraPitch + dy * 0.0034),
+          Math.min(0.75, world.current.cameraPitch + dy * (drag.type === 'touch' ? 0.005 : 0.0034)),
         );
       }
       drag.x = e.clientX;
       drag.y = e.clientY;
     };
     const pointerUp = (e: PointerEvent) => {
-      if (drag?.id === e.pointerId) endDrag();
+      const point = touches.get(e.pointerId);
+      if (point) {
+        if (drag?.id === e.pointerId) drag = null;
+        touches.delete(e.pointerId);
+        release(point.element, e.pointerId);
+        pinch = null;
+        const [remaining] = touches.entries();
+        if (remaining) {
+          const [id, p] = remaining;
+          drag = {
+            id,
+            x: p.x,
+            y: p.y,
+            element: p.element,
+            inspect: world.current.presentation?.kind === 'inspect',
+            type: 'touch',
+            cancelled: drag?.cancelled,
+          };
+          return;
+        }
+      }
+      if (drag?.id === e.pointerId || (point && touches.size === 0)) endDrag();
+    };
+    const cancelPointer = (e: PointerEvent) => {
+      if (touches.has(e.pointerId) || drag?.id === e.pointerId) endDrag();
     };
     const click = (e: MouseEvent) => {
       if (dragged > 7 && !(e.target as Element).closest('[data-controls],button,a,dialog')) {
@@ -301,13 +420,23 @@ export function useWorldNavigation(
         advance(
           x,
           dt,
-          { ...WORLD_MOVEMENT, acceleration: manual ? 22 : 9, deceleration: 28, momentum: 0 },
+          {
+            ...WORLD_MOVEMENT,
+            acceleration: manual ? 22 : 9,
+            deceleration: 28,
+            momentum: 0,
+          },
           l.reduced,
         );
         advance(
           z,
           dt,
-          { ...WORLD_MOVEMENT, acceleration: manual ? 22 : 9, deceleration: 28, momentum: 0 },
+          {
+            ...WORLD_MOVEMENT,
+            acceleration: manual ? 22 : 9,
+            deceleration: 28,
+            momentum: 0,
+          },
           l.reduced,
         );
         const previous = { ...state.position },
@@ -350,9 +479,10 @@ export function useWorldNavigation(
     window.addEventListener('blur', blur);
     document.addEventListener('visibilitychange', hidden);
     window.addEventListener('pointerdown', pointerDown);
-    window.addEventListener('pointermove', pointerMove);
+    window.addEventListener('pointermove', pointerMove, { passive: false });
     window.addEventListener('pointerup', pointerUp);
-    window.addEventListener('pointercancel', pointerUp);
+    window.addEventListener('pointercancel', cancelPointer);
+    window.addEventListener('orientationchange', blur);
     window.addEventListener('lostpointercapture', pointerUp);
     window.addEventListener('click', click, true);
     window.addEventListener('wheel', wheel, { passive: false });
@@ -366,7 +496,8 @@ export function useWorldNavigation(
       window.removeEventListener('pointerdown', pointerDown);
       window.removeEventListener('pointermove', pointerMove);
       window.removeEventListener('pointerup', pointerUp);
-      window.removeEventListener('pointercancel', pointerUp);
+      window.removeEventListener('pointercancel', cancelPointer);
+      window.removeEventListener('orientationchange', blur);
       window.removeEventListener('lostpointercapture', pointerUp);
       window.removeEventListener('click', click, true);
       window.removeEventListener('wheel', wheel);

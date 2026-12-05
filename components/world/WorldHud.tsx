@@ -60,7 +60,10 @@ export function WorldHud(p: Props) {
     const id = setInterval(() => {
       const w = p.world.current;
       setZoom(w.presentation?.zoom ?? 1);
-      setFilm({ playing: !!w.mediaPlayback?.playing, muted: w.mediaPlayback?.muted ?? true });
+      setFilm({
+        playing: !!w.mediaPlayback?.playing,
+        muted: w.mediaPlayback?.muted ?? true,
+      });
       w.hudTop = bar.current?.getClientRects().length
         ? bar.current.getBoundingClientRect().top / innerHeight
         : 0.9;
@@ -300,11 +303,7 @@ export function WorldHud(p: Props) {
           </nav>
           {inside && (
             <div className="world-minimal-joystick" data-controls>
-              <WorldJoystick
-                onMove={p.onMove}
-
-                size={100}
-              />
+              <WorldJoystick onMove={p.onMove} disabled={!!p.inspection} size={100} />
             </div>
           )}
           {p.inspection && (

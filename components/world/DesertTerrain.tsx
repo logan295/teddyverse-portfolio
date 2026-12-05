@@ -12,6 +12,7 @@ import {
   trailPoint,
   pathZ,
 } from '@/lib/world/terrain.mjs';
+import { useWorldQuality } from './WorldQuality';
 import { WorldMaterialDetail } from './WorldMaterialDetail';
 import { siteClear } from '@/lib/world/layout.mjs';
 import { trailRocks, aboutRocks, fixedRocks } from '@/lib/world/navigation.mjs';
@@ -27,10 +28,11 @@ function makeTerrain(offset = 0) {
   return g;
 }
 function GroundDetail({ material }: { material: THREE.MeshStandardMaterial }) {
+  const quality = useWorldQuality();
   const maps = useTexture([
-    '/world/rocky-trail-v2-color.webp',
-    '/world/rocky-trail-v2-normal.webp',
-    '/world/rocky-trail-v2-roughness.webp',
+    ...['color', 'normal', 'roughness'].map(
+      (kind) => '/world/rocky-trail-v2-' + kind + (quality.mobile ? '-mobile' : '') + '.webp',
+    ),
   ]);
   useEffect(() => {
     maps.forEach((t, i) => {

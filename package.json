@@ -7,7 +7,7 @@
     "build": "TEDDY_PRODUCTION_CHECK=1 next build",
     "start": "TEDDY_PRODUCTION_CHECK=1 next start --hostname 127.0.0.1 --port 3002",
     "typecheck": "tsc --noEmit",
-    "test": "node --test scripts/movement.test.mjs scripts/world.test.mjs scripts/joystick.test.mjs scripts/story-tour.test.mjs scripts/trail-tour.integration.test.mjs scripts/about-story.test.mjs scripts/exhibition.test.mjs scripts/navigation-input.test.mjs scripts/guided-composition.test.mjs scripts/ambient-radio.test.mjs scripts/startup.test.mjs"
+    "test": "node --test scripts/movement.test.mjs scripts/world.test.mjs scripts/joystick.test.mjs scripts/story-tour.test.mjs scripts/trail-tour.integration.test.mjs scripts/about-story.test.mjs scripts/exhibition.test.mjs scripts/navigation-input.test.mjs scripts/guided-composition.test.mjs scripts/ambient-radio.test.mjs scripts/startup.test.mjs scripts/mobile-world.test.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.0",

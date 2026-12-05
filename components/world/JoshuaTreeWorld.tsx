@@ -1,4 +1,6 @@
 'use client';
+import { WorldQualityContext, useDeviceQuality, useWorldQuality } from './WorldQuality';
+import { worldTextures } from '@/hooks/useWorldTexture';
 import { useWorldStages } from '@/hooks/useWorldStages';
 import { broncoSite } from '@/lib/world/layout.mjs';
 import { guidedStories } from '@/lib/world/guided-story.mjs';
@@ -154,6 +156,10 @@ function FollowCamera({ world, reduced, mode, focus, onArrive }: WorldProps) {
   });
   const look = useRef(new THREE.PerspectiveCamera());
   const previousMode = useRef(mode);
+  const relocation = useRef({
+    reset: world.current.navigationReset,
+    ...world.current.position,
+  });
   const returning = useRef({
     active: false,
     time: 0,
@@ -174,6 +180,11 @@ function FollowCamera({ world, reduced, mode, focus, onArrive }: WorldProps) {
     look.current.quaternion.multiply(headLook);
   };
   useFrame((_, delta) => {
+    const previous = relocation.current,
+      state = world.current;
+    const relocated =
+      previous.reset !== state.navigationReset && mode !== 'portfolio' && mode !== 'entering';
+    relocation.current = { reset: state.navigationReset, ...state.position };
     if (previousMode.current !== mode) {
       if (['trail', 'work', 'about'].includes(mode))
         returning.current = {
@@ -183,6 +194,12 @@ function FollowCamera({ world, reduced, mode, focus, onArrive }: WorldProps) {
           rotation: camera.quaternion.clone(),
         };
       previousMode.current = mode;
+    }
+    if (relocated) {
+      // Path shortcuts place Teddy and the camera in one coherent view.
+      returning.current.active = false;
+      transition.current.id = -1;
+      init.current = false;
     }
     if (mode === 'portfolio' || mode === 'entering') {
       const view = entranceView(
@@ -379,7 +396,10 @@ function FollowCamera({ world, reduced, mode, focus, onArrive }: WorldProps) {
           world.current.guideShotIndex || 0
         ].frame;
       const d = Math.hypot(f.center[0] - position.x, f.center[2] - position.z);
-      world.current.guideLook = { point: [...f.center], influence: Math.max(0, 1 - d / 24) * 0.55 };
+      world.current.guideLook = {
+        point: [...f.center],
+        influence: Math.max(0, 1 - d / 24) * 0.55,
+      };
     }
     if (world.current.guideLook) {
       target.lerp(
@@ -417,10 +437,12 @@ function FollowCamera({ world, reduced, mode, focus, onArrive }: WorldProps) {
     look.current.position.copy(camera.position);
     look.current.lookAt(target);
     if (world.current.freeRoam === false) applyLook();
-    camera.quaternion.slerp(
-      look.current.quaternion,
-      1 - Math.exp(-delta * (world.current.freeRoam ? 14 : 6)),
-    );
+    if (relocated) camera.quaternion.copy(look.current.quaternion);
+    else
+      camera.quaternion.slerp(
+        look.current.quaternion,
+        1 - Math.exp(-delta * (world.current.freeRoam ? 14 : 6)),
+      );
     const visual = camera.getWorldDirection(new THREE.Vector3());
     world.current.visualYaw = Math.atan2(visual.x, visual.z);
     if (camera instanceof THREE.PerspectiveCamera) {
@@ -444,6 +466,7 @@ function FollowCamera({ world, reduced, mode, focus, onArrive }: WorldProps) {
   return null;
 }
 function Sun({ world, timeOfDay }: Pick<WorldProps, 'world' | 'timeOfDay'>) {
+  const quality = useWorldQuality();
   const light = useRef<THREE.DirectionalLight>(null),
     target = useRef<THREE.Object3D>(null);
   useFrame(() => {
@@ -472,7 +495,7 @@ function Sun({ world, timeOfDay }: Pick<WorldProps, 'world' | 'timeOfDay'>) {
         castShadow
         intensity={2.5}
         color="#fff3dc"
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[quality.shadowSize, quality.shadowSize]}
         shadow-camera-left={-24}
         shadow-camera-right={24}
         shadow-camera-top={25}
@@ -493,12 +516,13 @@ function SkyDetail({
   timeOfDay: WorldProps['timeOfDay'];
   material: THREE.ShaderMaterial;
 }) {
+  const quality = useWorldQuality();
   const source = {
     day: '/world/rogland-desert-v2-4k.webp',
     sunset: '/world/rogland-sunset-rich-v3-4k.webp',
     night: '/world/rogland-clear-night-v3-4k.webp',
   }[timeOfDay ?? 'sunset'];
-  const texture = useTexture(source);
+  const texture = useTexture(quality.mobile ? source.replace('-4k.webp', '-mobile.webp') : source);
   useEffect(() => {
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.needsUpdate = true;
@@ -649,154 +673,164 @@ export default function JoshuaTreeWorld(
     onDiscovery: () => void;
   },
 ) {
+  const quality = useDeviceQuality();
   const stage = useRef<HTMLDivElement>(null),
-    [dpr, setDpr] = useState(1.5);
+    [dpr, setDpr] = useState(quality.dpr);
+  useEffect(() => {
+    setDpr(quality.dpr);
+    worldTextures.setBudget(quality.photoBudget);
+  }, [quality]);
   const stageLevel = useWorldStages(p.ready, p.mode === 'entering');
   return (
-    <div
-      className="world-canvas"
-      tabIndex={0}
-      ref={stage}
-      aria-label="Teddy’s interactive Joshua Tree portfolio"
-    >
-      <SceneBoundary>
-        <Canvas
-          shadows
-          frameloop={p.mode === 'portfolio' ? 'demand' : 'always'}
-          dpr={dpr}
-          camera={worldCamera}
-          gl={{
-            antialias: true,
-            alpha: true,
-            powerPreference: 'high-performance',
-            toneMapping: THREE.ACESFilmicToneMapping,
-          }}
-          onCreated={({ gl }) => {
-            gl.toneMappingExposure = 1;
-            gl.setClearColor(0x000000, 0);
-            gl.shadowMap.type = THREE.PCFSoftShadowMap;
-          }}
-        >
-          {p.mode !== 'portfolio' && p.mode !== 'entering' && (
-            <PerformanceMonitor
-              onDecline={() => setDpr((v) => Math.max(1.25, v - 0.25))}
-              onIncline={() => setDpr((v) => Math.min(1.5, v + 0.25))}
-              flipflops={6}
-              onFallback={() => setDpr(1.25)}
-            />
-          )}
-          <WorldClock {...p} stage={stage} />
-          <FollowCamera {...p} />
-          <WorldPortal
-            mode={p.mode}
-            timeOfDay={p.timeOfDay}
-            world={p.world}
-            ready={p.ready}
-            onReady={p.onReady}
-            onEnter={p.onEnter}
+    <WorldQualityContext.Provider value={quality}>
+      <div
+        className="world-canvas"
+        data-device-quality={quality.mobile ? 'mobile' : 'desktop'}
+        style={{ touchAction: p.mode === 'portfolio' ? 'auto' : 'none' }}
+        tabIndex={0}
+        ref={stage}
+        aria-label="Teddy’s interactive Joshua Tree portfolio"
+        aria-description="Use the joystick to move. Drag the world to look around. Pinch to zoom."
+      >
+        <SceneBoundary>
+          <Canvas
+            shadows
+            frameloop={p.mode === 'portfolio' ? 'demand' : 'always'}
+            dpr={dpr}
+            camera={worldCamera}
+            gl={{
+              antialias: true,
+              alpha: true,
+              powerPreference: 'high-performance',
+              toneMapping: THREE.ACESFilmicToneMapping,
+            }}
+            onCreated={({ gl }) => {
+              gl.toneMappingExposure = 1;
+              gl.setClearColor(0x000000, 0);
+              gl.shadowMap.type = THREE.PCFSoftShadowMap;
+            }}
           >
-            {p.ready && <WorldMediaWarmup world={p.world} mode={p.mode} />}
-            <WorldFireworks {...p} />
-            {stageLevel >= 2 && (
-              <Suspense fallback={null}>
-                <BroncoSet
-                  interactive={p.mode !== 'portfolio' && p.mode !== 'entering'}
-                  onInspect={() =>
-                    p.onSign({
-                      key: 'bronco:shoot',
-                      label: 'Ford x Google / Bronco',
-                      category: 'photo',
-                      frame: {
-                        center: [
-                          broncoSite.x,
-                          groundHeight(broncoSite.x, broncoSite.z) + 1.1,
-                          broncoSite.z,
-                        ],
-                        normal: [Math.cos(broncoSite.yaw), 0, -Math.sin(broncoSite.yaw)],
-                        yaw: broncoSite.yaw + Math.PI / 2,
-                        width: 4.6,
-                        height: 2.6,
-                      },
-                    })
-                  }
-                />
-              </Suspense>
+            {p.mode !== 'portfolio' && p.mode !== 'entering' && (
+              <PerformanceMonitor
+                onDecline={() => setDpr((v) => Math.max(quality.minDpr, v - 0.25))}
+                onIncline={() => setDpr((v) => Math.min(quality.maxDpr, v + 0.25))}
+                flipflops={6}
+                onFallback={() => setDpr(quality.minDpr)}
+              />
             )}
-            {stageLevel >= 1 && (
+            <WorldClock {...p} stage={stage} />
+            <FollowCamera {...p} />
+            <WorldPortal
+              mode={p.mode}
+              timeOfDay={p.timeOfDay}
+              world={p.world}
+              ready={p.ready}
+              onReady={p.onReady}
+              onEnter={p.onEnter}
+            >
+              {p.ready && <WorldMediaWarmup world={p.world} mode={p.mode} />}
+              <WorldFireworks {...p} />
+              {stageLevel >= 2 && (
+                <Suspense fallback={null}>
+                  <BroncoSet
+                    interactive={p.mode !== 'portfolio' && p.mode !== 'entering'}
+                    onInspect={() =>
+                      p.onSign({
+                        key: 'bronco:shoot',
+                        label: 'Ford x Google / Bronco',
+                        category: 'photo',
+                        frame: {
+                          center: [
+                            broncoSite.x,
+                            groundHeight(broncoSite.x, broncoSite.z) + 1.1,
+                            broncoSite.z,
+                          ],
+                          normal: [Math.cos(broncoSite.yaw), 0, -Math.sin(broncoSite.yaw)],
+                          yaw: broncoSite.yaw + Math.PI / 2,
+                          width: 4.6,
+                          height: 2.6,
+                        },
+                      })
+                    }
+                  />
+                </Suspense>
+              )}
+              {stageLevel >= 1 && (
+                <Suspense fallback={null}>
+                  <BackgroundTank {...p} />
+                </Suspense>
+              )}
+              {stageLevel >= 3 && (
+                <Suspense fallback={null}>
+                  <BackgroundTractor {...p} onInspect={p.onSign} />
+                </Suspense>
+              )}
+              {stageLevel >= 3 && (
+                <Suspense fallback={null}>
+                  <WolfPack {...p} />
+                </Suspense>
+              )}
+              {stageLevel >= 3 && (
+                <Suspense fallback={null}>
+                  <HighAirliner {...p} />
+                </Suspense>
+              )}
+              <ArtLights {...p} />
+              <Sun {...p} />
+              <Atmosphere timeOfDay={p.timeOfDay} details={stageLevel >= 1} />
+              <DesertTerrain {...p} details={stageLevel >= 1} />
               <Suspense fallback={null}>
-                <BackgroundTank {...p} />
+                {(stageLevel >= 1 || p.mode !== 'portfolio') && <WorldCharacter {...p} />}
               </Suspense>
-            )}
-            {stageLevel >= 3 && (
+              {(p.mode === 'trail' || stageLevel >= 2) && (
+                <Suspense fallback={null}>
+                  <WorldExhibition
+                    onSign={p.onSign}
+                    world={p.world}
+                    mode={p.mode}
+                    timeOfDay={p.timeOfDay}
+                    onOpen={p.onPhoto}
+                  />
+                </Suspense>
+              )}
+              {(stageLevel >= 2 || p.mode === 'work') && (
+                <Suspense fallback={null}>
+                  <ParkSigns
+                    world={p.world}
+                    mode={p.mode}
+                    onInfo={p.onInfo}
+                    onWork={p.onWork}
+                    onInspect={p.onWorkInspect}
+                    onSign={p.onSign}
+                    timeOfDay={p.timeOfDay}
+                  />
+                </Suspense>
+              )}
+              <TrailheadSign
+                interactive={p.mode === 'landing'}
+                onGallery={() => p.onJourney('trail')}
+                onWork={() => p.onJourney('work')}
+                onAbout={() => p.onJourney('about')}
+              />
+              <WelcomeSign timeOfDay={p.timeOfDay} />
+              {(stageLevel >= 2 || p.mode === 'about') && (
+                <Suspense fallback={null}>
+                  <WorldLookout onExplore={p.onExplore} onDiscovery={p.onDiscovery} />
+                </Suspense>
+              )}
               <Suspense fallback={null}>
-                <BackgroundTractor {...p} onInspect={p.onSign} />
+                <StoryTrail {...p} details={stageLevel >= 2} />
               </Suspense>
-            )}
-            {stageLevel >= 3 && (
-              <Suspense fallback={null}>
-                <WolfPack {...p} />
-              </Suspense>
-            )}
-            {stageLevel >= 3 && (
-              <Suspense fallback={null}>
-                <HighAirliner {...p} />
-              </Suspense>
-            )}
-            <ArtLights {...p} />
-            <Sun {...p} />
-            <Atmosphere timeOfDay={p.timeOfDay} details={stageLevel >= 1} />
-            <DesertTerrain {...p} details={stageLevel >= 1} />
-            <Suspense fallback={null}>
-              {(stageLevel >= 1 || p.mode !== 'portfolio') && <WorldCharacter {...p} />}
-            </Suspense>
-            {(p.mode === 'trail' || stageLevel >= 2) && (
-              <Suspense fallback={null}>
-                <WorldExhibition
-                  onSign={p.onSign}
-                  world={p.world}
-                  mode={p.mode}
-                  timeOfDay={p.timeOfDay}
-                  onOpen={p.onPhoto}
-                />
-              </Suspense>
-            )}
-            {(stageLevel >= 2 || p.mode === 'work') && (
-              <Suspense fallback={null}>
-                <ParkSigns
-                  world={p.world}
-                  mode={p.mode}
-                  onInfo={p.onInfo}
-                  onWork={p.onWork}
-                  onInspect={p.onWorkInspect}
-                  onSign={p.onSign}
-                  timeOfDay={p.timeOfDay}
-                />
-              </Suspense>
-            )}
-            <TrailheadSign
-              interactive={p.mode === 'landing'}
-              onGallery={() => p.onJourney('trail')}
-              onWork={() => p.onJourney('work')}
-              onAbout={() => p.onJourney('about')}
-            />
-            <WelcomeSign timeOfDay={p.timeOfDay} />
-            {(stageLevel >= 2 || p.mode === 'about') && (
-              <Suspense fallback={null}>
-                <WorldLookout onExplore={p.onExplore} onDiscovery={p.onDiscovery} />
-              </Suspense>
-            )}
-            <Suspense fallback={null}>
-              <StoryTrail {...p} details={stageLevel >= 2} />
-            </Suspense>
-            {stageLevel >= 1 && (
-              <Suspense fallback={null}>
-                <SkywritingFlight {...p} />
-              </Suspense>
-            )}
-          </WorldPortal>
-        </Canvas>
-      </SceneBoundary>
-      {!p.ready && p.mode !== 'portfolio' && <Loading />}
-    </div>
+              {stageLevel >= 1 && (
+                <Suspense fallback={null}>
+                  <SkywritingFlight {...p} />
+                </Suspense>
+              )}
+            </WorldPortal>
+          </Canvas>
+        </SceneBoundary>
+        {!p.ready && p.mode !== 'portfolio' && <Loading />}
+      </div>
+    </WorldQualityContext.Provider>
   );
 }

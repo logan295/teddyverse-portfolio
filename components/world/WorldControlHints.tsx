@@ -1,9 +1,15 @@
 'use client';
 import { useEffect, useState } from 'react';
 export function WorldControlHints() {
-  const [hint, setHint] = useState<{ text: string; x: number; y: number } | null>(null);
+  const [hint, setHint] = useState<{
+    text: string;
+    x: number;
+    y: number;
+  } | null>(null);
   useEffect(() => {
     const show = (e: Event) => {
+      if ((e as PointerEvent).pointerType === 'touch' || matchMedia('(pointer: coarse)').matches)
+        return;
       const button = (e.target as Element)?.closest?.('button');
       if (
         !button?.closest('.world-control-dock,.guide-player,.world-radio,.world-minimal-joystick')

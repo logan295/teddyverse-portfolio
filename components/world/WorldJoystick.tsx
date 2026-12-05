@@ -53,7 +53,13 @@ export function WorldJoystick({
   const descriptionId = useId();
   const element = useRef<HTMLButtonElement>(null);
   const callback = useRef(onMove);
-  const pointer = useRef<{ id: number; x: number; y: number; radius: number } | null>(null);
+  const pointer = useRef<{
+    id: number;
+    type: string;
+    x: number;
+    y: number;
+    radius: number;
+  } | null>(null);
   const keys = useRef(new Set<string>());
   const output = useRef({ x: 0, y: 0 });
   const [thumb, setThumb] = useState({ x: 0, y: 0 });
@@ -95,9 +101,11 @@ export function WorldJoystick({
       if (document.hidden) reset();
     };
     window.addEventListener('blur', blur);
+    window.addEventListener('orientationchange', blur);
     document.addEventListener('visibilitychange', visibility);
     return () => {
       window.removeEventListener('blur', blur);
+      window.removeEventListener('orientationchange', blur);
       document.removeEventListener('visibilitychange', visibility);
       reset(false);
     };
@@ -125,14 +133,22 @@ export function WorldJoystick({
   };
 
   const pointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    if (disabled || pointer.current || event.button !== 0 || !event.isPrimary) return;
+    if (
+      disabled ||
+      pointer.current ||
+      event.button !== 0 ||
+      (!event.isPrimary && event.pointerType !== 'touch')
+    )
+      return;
     event.preventDefault();
     event.stopPropagation();
-    event.currentTarget.focus({ preventScroll: true });
+    // A look gesture can already own the first touch. Each thumb owns its pointer.
+    if (event.pointerType !== 'touch') event.currentTarget.focus({ preventScroll: true });
     const rect = event.currentTarget.getBoundingClientRect();
     keys.current.clear();
     pointer.current = {
       id: event.pointerId,
+      type: event.pointerType,
       x: rect.left + rect.width / 2,
       y: rect.top + rect.height / 2,
       radius: Math.max(1, Math.min(rect.width, rect.height) / 2 - thumbSize / 2 - 5),
@@ -198,7 +214,10 @@ export function WorldJoystick({
         onLostPointerCapture={(event) => {
           if (pointer.current?.id === event.pointerId) reset();
         }}
-        onBlur={() => reset()}
+        onBlur={() => {
+          // Touching the scene with the other thumb must not cancel movement.
+          if (pointer.current?.type !== 'touch') reset();
+        }}
         onKeyDown={(event) => keyboard(event, true)}
         onKeyUp={(event) => keyboard(event, false)}
         onContextMenu={(event) => event.preventDefault()}

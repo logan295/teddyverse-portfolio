@@ -45,9 +45,10 @@ export default function PortfolioExperience({
   const [timeOfDay, setTimeOfDay] = useState<'day' | 'sunset' | 'night'>('sunset');
   const [outfit, setOutfit] = useState<'casual' | 'field' | 'cowboy'>('cowboy');
   const [cameraEquipped, setCameraEquipped] = useState(false);
-  const [action, setAction] = useState<{ clip: 'samba' | 'jump' | 'wave'; id: number } | null>(
-    null,
-  );
+  const [action, setAction] = useState<{
+    clip: 'samba' | 'jump' | 'wave';
+    id: number;
+  } | null>(null);
   const [sound, setSound] = useState(true);
   const [radio, setRadio] = useState<RadioTrackId>('guitar');
   const [shuffle, setShuffle] = useState(false);
@@ -169,7 +170,11 @@ export default function PortfolioExperience({
   useEffect(() => {
     world.current.sceneReady = ready;
   }, [ready]);
-  const returnView = useRef<{ yaw: number; pitch: number; distance: number } | null>(null);
+  const returnView = useRef<{
+    yaw: number;
+    pitch: number;
+    distance: number;
+  } | null>(null);
   const [inspection, setInspection] = useState<WorldPresentation | null>(null);
   const movement = useWorldNavigation(
     world,
@@ -413,7 +418,10 @@ export default function PortfolioExperience({
     destination.current = null;
   }
   return (
-    <main className={`portfolio-experience world-experience mode-${mode}`}>
+    <main
+      className={`portfolio-experience world-experience mode-${mode}`}
+      data-inspecting={!!inspection}
+    >
       <World
         timeOfDay={timeOfDay}
         outfit={outfit}
@@ -525,7 +533,10 @@ export default function PortfolioExperience({
           if (p)
             world.current.mediaPlayback =
               world.current.mediaPlayback?.key === p.key
-                ? { ...world.current.mediaPlayback, playing: !world.current.mediaPlayback.playing }
+                ? {
+                    ...world.current.mediaPlayback,
+                    playing: !world.current.mediaPlayback.playing,
+                  }
                 : { key: p.key, playing: true, muted: false };
         }}
         onWorkInspect={(i) => inspectInWorld('work', i)}

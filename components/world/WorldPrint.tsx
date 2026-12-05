@@ -10,11 +10,18 @@ import { plaqueLayout } from '@/lib/world/typeset.mjs';
 import { captionSite } from '@/lib/world/layout.mjs';
 import { createPhotoGeometry, coverPhotoUV } from '@/lib/world/frame-geometry.mjs';
 import { frameStyle } from '@/lib/world/frame-style.mjs';
+import { useWorldQuality } from './WorldQuality';
 import { ArtFrame } from './ArtFrame';
 import { ArtPlaque } from './ArtPlaque';
 import type { Frame } from '@/lib/world/stops';
 import type { WorldPresentation, WorldProps } from './types';
-type Slide = { preview: string; full: string; index: number; title: string; copy: string };
+type Slide = {
+  preview: string;
+  full: string;
+  index: number;
+  title: string;
+  copy: string;
+};
 export function WorldPrint({
   frame,
   preview,
@@ -51,6 +58,7 @@ export function WorldPrint({
   onReady?: () => void;
   onSign?: (s: Omit<WorldPresentation, 'id' | 'kind' | 'zoom' | 'panX' | 'panY'>) => void;
 }) {
+  const quality = useWorldQuality();
   const { gl, camera } = useThree(),
     group = useRef<THREE.Group>(null),
     [hover, setHover] = useState(false),
@@ -183,7 +191,7 @@ export function WorldPrint({
     }
     const isNear = active && d < 19;
     if (isNear !== near) setNear(isNear);
-    const wants = active && (d < 22 || presented);
+    const wants = active && (presented || (!quality.mobile && d < 22));
     if (wants !== high) setHigh(wants);
     const v = video.current,
       play = w.mediaPlayback?.key === current.full ? w.mediaPlayback : null,
@@ -388,7 +396,7 @@ export function WorldPrint({
             }}
             aria-label={`Inspect ${current.title}`}
           >
-            <span>↗</span> Inspect
+            <span aria-hidden="true">↗</span> <span className="inspect-label">Inspect</span>
           </button>
         </Html>
       )}

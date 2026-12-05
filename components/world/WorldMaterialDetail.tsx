@@ -2,6 +2,7 @@
 import { useTexture } from '@react-three/drei/core/Texture.js';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { useWorldQuality } from './WorldQuality';
 import detail from '@/lib/world/material-detail.json';
 type Maps = Record<string, string>;
 export function WorldMaterialDetail({
@@ -11,7 +12,20 @@ export function WorldMaterialDetail({
   scene: THREE.Group;
   kind: keyof typeof detail;
 }) {
-  const rows = detail[kind],
+  const quality = useWorldQuality();
+  const rows = useMemo(
+      () =>
+        detail[kind].map((row) => ({
+          ...row,
+          maps: Object.fromEntries(
+            Object.entries(row.maps).map(([key, url]) => [
+              key,
+              quality.mobile ? url.replace('/detail/', '/detail-mobile/') : url,
+            ]),
+          ),
+        })),
+      [kind, quality.mobile],
+    ),
     urls = useMemo(() => [...new Set(rows.flatMap((r) => Object.values(r.maps)))], [rows]);
   const textures = useTexture(urls);
   useEffect(() => {

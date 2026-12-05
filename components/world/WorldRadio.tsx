@@ -39,7 +39,11 @@ export function WorldRadio({
     };
   }, [open]);
   return (
-    <div ref={root} className={`world-radio${light ? ' is-day' : ''}`} data-controls>
+    <div
+      ref={root}
+      className={`world-radio${light ? ' is-day' : ''}${open ? ' is-open' : ''}`}
+      data-controls
+    >
       <button
         ref={trigger}
         className="radio-trigger"

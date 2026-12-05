@@ -312,3 +312,33 @@ test('window blur, hidden document, disable and unmount stop movement and remove
   stick.document.dispatchEvent(new Event('visibilitychange'));
   assert.equal(stick.events.length, finalCount, 'Unmount must remove its global listeners');
 });
+
+test('a second touch can start the movement thumb, focus changes preserve it, and release stops it', (t) => {
+  const stick = mount(t);
+  stick.point('onPointerDown', {
+    pointerId: 22,
+    pointerType: 'touch',
+    isPrimary: false,
+    clientY: -100,
+  });
+  assert(stick.captures.has(22));
+  assert.deepEqual(stick.last(), [0, 1]);
+  stick.fire('onBlur');
+  assert.deepEqual(
+    stick.last(),
+    [0, 1],
+    'Another thumb touching the scene must not stop this touch',
+  );
+  stick.point('onPointerUp', { pointerId: 1, pointerType: 'touch' });
+  assert.deepEqual(stick.last(), [0, 1], 'Only the owning thumb can release the stick');
+  stick.point('onPointerUp', { pointerId: 22, pointerType: 'touch' });
+  stopped(stick);
+});
+
+test('orientation changes release a held touch joystick', (t) => {
+  const stick = mount(t);
+  stick.point('onPointerDown', { pointerType: 'touch', clientY: -100 });
+  stick.window.dispatchEvent(new Event('orientationchange'));
+  stopped(stick);
+  assert.equal(stick.captures.size, 0);
+});

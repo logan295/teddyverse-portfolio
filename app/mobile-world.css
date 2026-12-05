@@ -1,0 +1,264 @@
+/* Touch navigation owns the canvas, never the scrolling portfolio or dialogs. */
+.world-canvas canvas {
+  touch-action: none;
+}
+.world-route-buttons,
+.world-path-shortcuts,
+.world-control-dock,
+.world-radio,
+.world-inspection-controls {
+  touch-action: manipulation;
+}
+.world-experience:not(.mode-portfolio):not(.mode-entering) {
+  height: 100dvh;
+  overscroll-behavior: none;
+}
+@media (max-width: 767px), (max-width: 1024px) and (max-height: 500px), (pointer: coarse) {
+  .world-experience:not(.mode-portfolio):not(.mode-entering) {
+    --world-left: max(16px, env(safe-area-inset-left));
+    --world-right: max(16px, env(safe-area-inset-right));
+    --world-top: max(10px, env(safe-area-inset-top));
+    --world-bottom: calc(18px + env(safe-area-inset-bottom));
+  }
+  .world-experience:not(.mode-portfolio):not(.mode-entering) .world-header {
+    inset: 0 0 auto;
+    padding: var(--world-top) var(--world-right) 0 var(--world-left);
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+  }
+  .world-header:has(.world-route-buttons) .wordmark {
+    position: static;
+    transform: none;
+    margin: 0;
+    font-size: 12px;
+    min-height: 44px;
+    padding: 0;
+    white-space: nowrap;
+    background: none;
+  }
+  .world-header .world-route-buttons {
+    position: static;
+    display: flex;
+    flex-wrap: nowrap;
+    width: auto;
+    max-width: none;
+    gap: 4px;
+    padding: 0;
+    margin-left: auto;
+    background: none;
+  }
+  .world-header .world-route-buttons button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 4px;
+    font-size: 13px;
+    opacity: 0.94;
+  }
+  /* One thumb moves, the other can look anywhere in the open scene. */
+  .world-experience .world-minimal-joystick {
+    left: var(--world-left) !important;
+    right: auto !important;
+    bottom: var(--world-bottom) !important;
+    transform: none;
+    margin: 0;
+  }
+  .world-experience .world-path-shortcuts {
+    left: var(--world-left);
+    right: auto;
+    bottom: calc(var(--world-bottom) + 112px);
+    transform: none;
+    gap: 10px;
+    margin: 0;
+    font-size: 12px;
+  }
+  .world-path-shortcuts button {
+    min-height: 44px;
+    min-width: 48px;
+    padding: 0 3px;
+    opacity: 0.94;
+  }
+  .world-experience .world-control-dock {
+    left: auto !important;
+    right: var(--world-right) !important;
+    bottom: var(--world-bottom) !important;
+    width: 140px !important;
+    max-width: 140px !important;
+    padding: 0;
+    background: none;
+  }
+  .world-control-dock .world-action-buttons {
+    display: grid !important;
+    grid-template-columns: repeat(3, 44px);
+    gap: 4px !important;
+    align-items: center;
+    justify-content: end;
+    margin: 0;
+  }
+  .world-control-dock .world-action-buttons button,
+  .world-more-controls > button {
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px;
+    padding: 0;
+    margin: 0 !important;
+    font-size: 21px !important;
+    line-height: 1;
+    background: #14201a38;
+    border-color: #f4ecdc55;
+    backdrop-filter: none;
+  }
+  .world-action-buttons svg {
+    width: 22px;
+    height: 22px;
+  }
+  .world-control-dock .world-sky-buttons {
+    position: fixed;
+    top: calc(var(--world-top) + 46px);
+    left: var(--world-left);
+    display: flex;
+    justify-content: flex-start !important;
+    gap: 6px !important;
+    margin: 0 !important;
+  }
+  .world-control-dock .world-sky-buttons button {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 12px;
+    padding: 0 4px;
+    border-bottom-width: 1px;
+    text-underline-offset: 5px;
+  }
+  .world-experience .world-radio {
+    top: calc(var(--world-top) + 46px);
+    right: var(--world-right);
+  }
+  .world-radio button {
+    width: 44px;
+    height: 44px;
+    font-size: 22px;
+    background: #14201a38;
+    backdrop-filter: none;
+  }
+  .world-radio:not(.is-open) .radio-transport {
+    display: none;
+  }
+  .world-radio .radio-transport {
+    right: 0;
+    top: 52px;
+    gap: 4px;
+  }
+  .world-radio .radio-transport button {
+    width: 44px;
+    height: 44px;
+    font-size: 20px;
+  }
+  .world-radio .radio-stations {
+    inset: 104px 0 auto auto;
+    width: 140px;
+    display: grid;
+    grid-template-columns: repeat(3, 44px);
+    gap: 4px;
+  }
+  .world-radio .radio-stations button {
+    position: static;
+    margin: 0;
+    background: #14201abb;
+  }
+  .world-more-options {
+    bottom: 100px;
+    display: grid;
+    grid-template-columns: repeat(2, 44px);
+    gap: 4px;
+    padding: 6px;
+    border-radius: 16px;
+  }
+  /* Zoom controls replace path choices only while an artwork is being inspected. */
+  .world-experience[data-inspecting='true'] .world-path-shortcuts,
+  .world-experience[data-inspecting='true'] .world-minimal-joystick {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .world-experience .world-inspection-controls {
+    position: absolute;
+    left: var(--world-left);
+    right: var(--world-right);
+    bottom: calc(var(--world-bottom) + 108px);
+    gap: 4px;
+    flex-wrap: wrap;
+    justify-content: center;
+    font-size: 12px;
+  }
+  .world-inspection-controls button {
+    min-width: 44px;
+    height: 44px;
+  }
+  .world-inspection-controls > span {
+    min-width: 34px;
+    text-align: center;
+  }
+  .world-experience .art-inspect {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+    padding: 0;
+    opacity: 0.76;
+    pointer-events: auto;
+    transform: none;
+    background: #14221c70;
+    backdrop-filter: none;
+  }
+  .art-inspect .inspect-label {
+    display: none;
+  }
+  .art-inspect > span {
+    font-size: 20px;
+  }
+  .world-control-hint {
+    display: none;
+  }
+}
+@media (max-width: 1024px) and (max-height: 500px) {
+  .world-experience:not(.mode-portfolio):not(.mode-entering) {
+    --world-top: max(4px, env(safe-area-inset-top));
+    --world-bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+  .world-experience .world-inspection-controls {
+    left: 140px;
+    right: 180px;
+    bottom: var(--world-bottom);
+  }
+}
+@media (max-width: 767px), (max-width: 1024px) and (max-height: 500px), (pointer: coarse) {
+  .world-header .world-route-buttons button,
+  .world-control-dock .world-sky-buttons button,
+  .world-path-shortcuts button {
+    text-shadow:
+      0 1px 2px #102019,
+      0 0 7px #102019;
+  }
+}
+
+@media (max-width: 360px) {
+  .world-more-options {
+    grid-template-columns: 44px;
+    padding: 4px;
+  }
+}
+.art-inspect .inspect-label {
+  font-size: inherit;
+}
+.world-route-buttons,
+.world-path-shortcuts,
+.world-control-dock,
+.world-radio,
+.world-inspection-controls {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}

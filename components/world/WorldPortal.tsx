@@ -3,6 +3,7 @@ import { createPortal, useFrame, useThree } from '@react-three/fiber';
 import { useFBO } from '@react-three/drei/core/Fbo.js';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
+import { useWorldQuality } from './WorldQuality';
 import { createWorldGlow } from './WorldGlow';
 import { EntranceDoor, worldViewMaterial } from './EntranceDoor';
 import { doorPosition, entranceBasis, entranceView } from '@/lib/world/entrance.mjs';
@@ -12,6 +13,7 @@ function Ready({ onReady }: { onReady: () => void }) {
   return null;
 }
 function StudioLights() {
+  const quality = useWorldQuality();
   const target = useMemo(() => {
     const o = new THREE.Object3D();
     o.position.set(doorPosition[0], 1.4, doorPosition[2]);
@@ -30,7 +32,7 @@ function StudioLights() {
         intensity={3.8}
         color="#ffffff"
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[quality.shadowSize, quality.shadowSize]}
         shadow-camera-left={-3}
         shadow-camera-right={3}
         shadow-camera-top={4}
@@ -68,12 +70,17 @@ export function WorldPortal({
   children: ReactNode;
 }) {
   const { gl, scene, camera, size } = useThree();
+  const quality = useWorldQuality();
   const landscape = useMemo(() => {
     const s = new THREE.Scene();
     s.background = new THREE.Color('#c9d7de');
     return s;
   }, []);
-  const target = useFBO(1, 1, { type: THREE.HalfFloatType, depthBuffer: true, samples: 2 });
+  const target = useFBO(1, 1, {
+    type: THREE.HalfFloatType,
+    depthBuffer: true,
+    samples: quality.samples,
+  });
   const glow = useMemo(createWorldGlow, []);
   const material = useMemo(() => worldViewMaterial(target.texture), [target.texture]);
   const output = useMemo(() => {
@@ -152,7 +159,13 @@ export function WorldPortal({
           <Ready onReady={assetsReady} />
         </Suspense>,
         landscape,
-        { camera, events: { enabled: mode !== 'portfolio' && mode !== 'entering', priority: 0 } },
+        {
+          camera,
+          events: {
+            enabled: mode !== 'portfolio' && mode !== 'entering',
+            priority: 0,
+          },
+        },
       )}
     </>
   );

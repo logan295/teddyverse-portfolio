@@ -20,7 +20,7 @@ function harness() {
   let now = 0,
     id = 0;
   const surface = {
-    closest: () => false,
+    closest: (selector) => selector === '.world-canvas',
     setPointerCapture() {},
     hasPointerCapture: () => true,
     releasePointerCapture() {},
@@ -34,7 +34,10 @@ function harness() {
     },
     doc = { hidden: false, addEventListener() {}, removeEventListener() {} };
   const modules = {
-      react: { useRef: (v) => ({ current: v }), useEffect: (f) => effects.push(f) },
+      react: {
+        useRef: (v) => ({ current: v }),
+        useEffect: (f) => effects.push(f),
+      },
       '@/lib/world/tank-path.mjs': tank,
       '@/lib/world/ambient-routes.mjs': ambient,
       '@/lib/movement/engine.mjs': engine,
@@ -48,7 +51,10 @@ function harness() {
     exports = {};
   vm.runInNewContext(
     ts.transpileModule(fs.readFileSync('hooks/useWorldNavigation.ts', 'utf8'), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
     }).outputText,
     {
       exports,
@@ -115,18 +121,21 @@ function harness() {
     get interrupts() {
       return interrupts;
     },
-    emit: (type, e) =>
-      listeners.get(type)?.forEach((fn) =>
-        fn({
-          target: surface,
-          button: 0,
-          pointerId: 1,
-          preventDefault() {},
-          stopPropagation() {},
-          stopImmediatePropagation() {},
-          ...e,
-        }),
-      ),
+    emit: (type, e) => {
+      const event = {
+        target: surface,
+        button: 0,
+        pointerId: 1,
+        preventDefault() {
+          this.prevented = true;
+        },
+        stopPropagation() {},
+        stopImmediatePropagation() {},
+        ...e,
+      };
+      listeners.get(type)?.forEach((fn) => fn(event));
+      return event;
+    },
     dispose: () => cleanup.forEach((f) => f?.()),
   };
 }
@@ -227,5 +236,150 @@ test('free exploration responds within 120ms and stops promptly on joystick rele
   const p = { ...h.world.current.position };
   h.tick(15);
   assert(Math.hypot(p.x - h.world.current.position.x, p.z - h.world.current.position.z) < 0.01);
+  h.dispose();
+});
+
+test('touch looking and joystick motion coexist, including a non-primary look thumb', () => {
+  const h = harness();
+  h.world.current.freeRoam = true;
+  h.input.current = { x: 0, y: 1 };
+  h.emit('pointerdown', {
+    pointerType: 'touch',
+    pointerId: 12,
+    isPrimary: false,
+    clientX: 330,
+    clientY: 260,
+  });
+  const move = h.emit('pointermove', {
+    pointerType: 'touch',
+    pointerId: 12,
+    clientX: 250,
+    clientY: 280,
+  });
+  h.tick(12);
+  assert(move.prevented, 'Touch look must not turn into a browser scroll');
+  assert(h.world.current.cameraYaw > 0.3);
+  assert(Math.hypot(h.world.current.position.x, h.world.current.position.z) > 0.2);
+  h.emit('pointerup', { pointerType: 'touch', pointerId: 12 });
+  assert.equal(h.input.current.y, 1, 'Releasing the look thumb leaves the movement thumb active');
+  h.input.current = { x: 0, y: 0 };
+  h.tick(40);
+  assert(h.world.current.speed < 0.001);
+  h.dispose();
+});
+
+test('two-finger world zoom clamps and reanchors the remaining look finger without a jump', () => {
+  const h = harness();
+  h.world.current.freeRoam = true;
+  h.emit('pointerdown', {
+    pointerType: 'touch',
+    pointerId: 1,
+    clientX: 100,
+    clientY: 200,
+  });
+  h.emit('pointerdown', {
+    pointerType: 'touch',
+    pointerId: 2,
+    isPrimary: false,
+    clientX: 200,
+    clientY: 200,
+  });
+  h.emit('pointermove', {
+    pointerType: 'touch',
+    pointerId: 2,
+    clientX: 500,
+    clientY: 200,
+  });
+  assert.equal(h.world.current.cameraDistance, 4.2);
+  h.emit('pointerup', { pointerType: 'touch', pointerId: 1 });
+  const yaw = h.world.current.cameraYaw;
+  h.emit('pointermove', {
+    pointerType: 'touch',
+    pointerId: 2,
+    clientX: 510,
+    clientY: 200,
+  });
+  assert(
+    Math.abs(h.world.current.cameraYaw - yaw) < 0.1,
+    'Only the new 10px movement rotates the camera',
+  );
+  h.emit('pointerup', { pointerId: 2 });
+  const click = h.emit('click', {});
+  assert(click.prevented, 'Pinching cannot accidentally inspect the frame underneath');
+  h.emit('pointerdown', { pointerType: 'touch', clientX: 150, clientY: 200 });
+  h.emit('pointerup', {});
+  assert(!h.emit('click', {}).prevented, 'A fresh tap is still allowed');
+  h.dispose();
+});
+
+test('inspection supports touch pinch and pan without moving Teddy', () => {
+  const h = harness();
+  h.world.current.presentation = {
+    kind: 'inspect',
+    frame: { width: 4, height: 3 },
+    zoom: 1,
+    panX: 0,
+    panY: 0,
+  };
+  const p = h.world.current.presentation;
+  h.emit('pointerdown', {
+    pointerType: 'touch',
+    pointerId: 1,
+    clientX: 100,
+    clientY: 200,
+  });
+  h.emit('pointerdown', {
+    pointerType: 'touch',
+    pointerId: 2,
+    clientX: 200,
+    clientY: 200,
+  });
+  h.emit('pointermove', {
+    pointerType: 'touch',
+    pointerId: 2,
+    clientX: 300,
+    clientY: 240,
+  });
+  assert(p.zoom > 2 && p.panX !== 0 && p.panY !== 0);
+  h.emit('pointermove', {
+    pointerType: 'touch',
+    pointerId: 2,
+    clientX: 10000,
+    clientY: 200,
+  });
+  assert.equal(p.zoom, 3.5);
+  assert(Math.abs(p.panX) <= 4 * 0.42 && Math.abs(p.panY) <= 3 * 0.42);
+  h.tick(10);
+  assert.equal(h.world.current.speed, 0);
+  h.emit('pointercancel', { pointerId: 2 });
+  const zoom = p.zoom;
+  h.emit('pointermove', {
+    pointerType: 'touch',
+    pointerId: 1,
+    clientX: 200,
+    clientY: 200,
+  });
+  assert.equal(p.zoom, zoom);
+  h.dispose();
+});
+
+test('orientation change clears both touch gestures and motion; ordinary page touches never steer', () => {
+  const h = harness();
+  const page = { closest: () => false };
+  h.emit('pointerdown', {
+    pointerType: 'touch',
+    target: page,
+    clientX: 100,
+    clientY: 200,
+  });
+  h.emit('pointermove', { pointerType: 'touch', clientX: 200, clientY: 200 });
+  assert.equal(h.world.current.cameraYaw, 0);
+  h.input.current = { x: 0, y: 1 };
+  h.emit('pointerdown', { pointerType: 'touch', clientX: 100, clientY: 200 });
+  h.emit('orientationchange', {});
+  h.emit('pointermove', { pointerType: 'touch', clientX: 200, clientY: 200 });
+  h.tick(10);
+  assert.equal(h.world.current.cameraYaw, 0);
+  assert.equal(h.world.current.speed, 0);
   h.dispose();
 });
